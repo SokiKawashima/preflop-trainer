@@ -88,7 +88,11 @@ function openMenu() {
   openSheet('局面を選ぶ', menuGroups().map((g, n) => `<section class="m-${g.id}" style="--k:${n}"><h3>${(g.short || g.name).replace('vs ', 'vs<br>')}</h3><div class="mrow">${g.items.map(i =>
     `<button data-v="${i.v}" aria-label="${i.t}" ${i.on ? 'aria-current="true" autofocus' : ''}>${short(i)}</button>`).join('')}</div></section>`).join(''), choose);
 }
-function choose(key) { S.key = key; S.sel = -1; S.step = 0; if (S.mode === 'trace') freshTrace(); render(); }
+/* 覚え方から来たなぞりでは、別の局面に移ったらその局面の覚え方から始める */
+function choose(key) {
+  if (S.mode === 'trace' && S.fromLearn && key !== S.key) S.mode = 'learn';
+  S.key = key; S.sel = -1; S.step = 0; if (S.mode === 'trace') freshTrace(); render();
+}
 function move(d) { const ks = menuGroups().flatMap(g => g.items.map(i => i.v)); choose(ks[(ks.indexOf(S.key) + d + ks.length) % ks.length]); }
 
 /* ---------- 早見表 ---------- */
@@ -406,6 +410,7 @@ function render() {
 /* 早見表から先へ進むときだけ履歴を足す。スマホの「戻る」操作でも、必ず早見表に戻れる */
 function go(mode, wipe = mode !== 'learn' && mode !== 'table', sel = -1) {
   const was = S.mode; S.sel = sel;
+  if (mode === 'trace') S.fromLearn = was === 'learn';
   if (mode === 'table' && history.state?.pushed) { history.back(); return; }
   if (was === 'table' && mode !== 'table') history.pushState({ pushed: true }, '');
   S.mode = mode; wipe ? FX.wipe(render) : render();
