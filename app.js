@@ -305,9 +305,9 @@ const SEATQ = NAMES.map((_, i) => i).filter(i => {
 function qSeat() {
   const by = {}; SEATQ.forEach(i => (by[firstSeat(i)] ||= []).push(i));
   const i = pickOne(by[pickOne(Object.keys(by))]), f = firstSeat(i), o = ['UTG', 'HJ', 'CO', 'BTN', 'フォールド'];
-  return { id: 's' + i, key: 'open_ALL', hand: i, q: 'どのポジションからオープン？', o, ok: [f < 0 ? 4 : f], best: f < 0 ? 4 : f, label: `${NAMES[i]}のオープン`, ans: f < 0 ? `${NAMES[i]}はBTNでもフォールド` : f === 0 ? `${NAMES[i]}は全ポジションでオープン` : `${NAMES[i]}は${o[f]}からオープン`, tip: pickOne(groupOf('open_ALL').tips) };
+  return { id: 's' + i, key: 'open_ALL', hand: i, q: 'どのポジションから|オープン？', o, ok: [f < 0 ? 4 : f], best: f < 0 ? 4 : f, label: `${NAMES[i]}のオープン`, ans: f < 0 ? `${NAMES[i]}はBTNでもフォールド` : f === 0 ? `${NAMES[i]}は全ポジションでオープン` : `${NAMES[i]}は${o[f]}からオープン`, tip: pickOne(groupOf('open_ALL').tips) };
 }
-function qSize() { const n = Math.floor(Math.random() * SIZE_Q.length), x = SIZE_Q[n]; return { id: 'z' + n, q: x.q, o: x.o, ok: [x.a], best: x.a, label: x.q, ans: x.o[x.a] }; }
+function qSize() { const n = Math.floor(Math.random() * SIZE_Q.length), x = SIZE_Q[n]; return { id: 'z' + n, q: x.q, o: x.o, ok: [x.a], best: x.a, label: x.q.replace('|', ''), ans: x.o[x.a] }; }
 
 /* range：'all'＝全部 / 局面のまとまり / 局面1つ / 'size'＝サイズだけ */
 function makeSet(range = 'all') {
@@ -401,6 +401,7 @@ function render() {
   const st = history.state || {};
   history.replaceState({ base: S.mode === 'table', pushed: !!st.pushed }, '', '#' + S.mode + (S.mode === 'quiz' ? '' : '/' + S.key));
   try { localStorage.setItem('preflop', JSON.stringify({ key: S.key, range: S.quiz.range })); } catch (e) {}
+  if (S.stale && S.mode === 'table') { S.stale = false; location.reload(); }
 }
 /* 早見表から先へ進むときだけ履歴を足す。スマホの「戻る」操作でも、必ず早見表に戻れる */
 function go(mode, wipe = mode !== 'learn' && mode !== 'table', sel = -1) {
@@ -431,3 +432,23 @@ let rz = 0; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout
 try { const o = JSON.parse(localStorage.getItem('preflop') || '{}'); if (SITS[o.key] || o.key === 'sizes') S.key = o.key; if (o.range && (o.range === 'all' || o.range === 'size' || SITS[o.range] || GROUPS.some(g => g.id === o.range))) S.quiz.range = o.range; } catch (e) {}
 readHash();
 render();
+
+// ホーム画面に入れたとき、オフラインでも開けて、公開ページの更新を自動で取り込む（中身は sw.js）
+if (navigator.serviceWorker) {
+  const sw = navigator.serviceWorker;
+  let mine = document.documentElement.dataset.v, left = 0;
+  const sendFonts = r => r.active?.postMessage({ fonts: performance.getEntriesByType('resource').map(x => x.name).filter(n => /^https:\/\/fonts\.(googleapis|gstatic)\.com\//.test(n)) });
+  // 新しい版があれば読み直す。なぞりや問題の途中なら早見表に戻るまで待つ。30分以上離れていたら待たない
+  const check = async (pull, away = 0) => {
+    const r = await sw.ready, ch = new MessageChannel();
+    ch.port1.onmessage = e => {
+      mine ||= e.data;
+      if (!e.data || e.data === mine) return;
+      if (S.mode === 'table' || away > 18e5) location.reload(); else S.stale = true;
+    };
+    r.active?.postMessage({ check: true, pull }, [ch.port2]);
+  };
+  sw.register('sw.js').then(() => sw.ready).then(r => { sendFonts(r); setTimeout(sendFonts, 5000, r); return check(false); }).catch(() => {});
+  document.addEventListener('visibilitychange', () => { if (document.hidden) left = Date.now(); else check(true, left && Date.now() - left); });
+  addEventListener('online', () => check(true));
+}
