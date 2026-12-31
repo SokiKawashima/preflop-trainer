@@ -174,15 +174,17 @@ const LESSONS = [
 ];
 const lessonOf = key => LESSONS.find(l => l.keys.includes(key));
 
-/* 型だけで答えたとき、実際の表とちがう手 */
+/* 型だけで答えたとき、実際の表とちがう手（diff）と、惜しい手の数（near） */
 function lessonDiff(L, key) {
   const t = {}; L.steps(key).forEach(s => (s.add || []).forEach(([c, list]) => list.forEach(i => { t[i] = c; })));
   const held = NAMES.map((_, i) => i).filter(i => actsOf(key, i));
-  const diff = held.filter(i => {
+  const res = i => {
     const a = actsOf(key, i), c = t[i];
-    if (c === 'p2') return !a.includes('R');
-    if (c) return ![...c].some(x => a.includes(x));
-    return L.full ? !a.includes('F') : a === L.use;
-  });
-  return { held: held.length, diff, over: diff.filter(i => t[i]), more: diff.filter(i => !t[i]) };
+    if (c === 'p2') return a.includes('R') ? 'ok' : 'ng';
+    if (!c && !L.full) return a === L.use ? 'ng' : 'ok';
+    const g = grade(key, i, (c || 'F')[0]);
+    /* 「混ぜる」と教えた手は、割合が逆でも惜しい */
+    return g === 'ng' && c && c[1] && a.includes(c[1]) ? 'near' : g;
+  };
+  return { held: held.length, diff: held.filter(i => res(i) === 'ng'), near: held.filter(i => res(i) === 'near').length };
 }

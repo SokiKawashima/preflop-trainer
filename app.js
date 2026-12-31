@@ -10,6 +10,19 @@ const groupOf = (key) => GROUPS.find(g => g.id === SITS[key].g);
 const raiseName = (key) => SITS[key].raise || groupOf(key).raise;
 const actName = (key, a) => a === 'R' ? raiseName(key) : a === 'C' ? 'コール' : 'フォールド';
 const KEYS = Object.keys(DATA);
+/* 手ごとの頻度 { R, C, F }（%、5%単位） */
+const FREQ = Object.fromEntries(KEYS.map(key => {
+  let p = 0;
+  return [key, NAMES.map((_, i) => {
+    const a = actsOf(key, i), f = { R: 0, C: 0, F: 0 }; let rest = 100;
+    for (const x of a.slice(1)) { f[x] = parseInt(MIX[key][p++], 16) * 5; rest -= f[x]; }
+    if (a) f[a[0]] = rest;
+    return f;
+  })];
+}));
+/* その行動を選んだときの判定。一番多い行動との差が10ポイントまで（45/55くらい）なら正解、それより少ない行動は「惜しい」 */
+const CLOSE = 10;
+const grade = (key, i, x) => { const f = FREQ[key][i]; return !f[x] ? 'ng' : Math.max(f.R, f.C, f.F) - f[x] <= CLOSE ? 'ok' : 'near'; };
 const OPEN = ['open_UTG', 'open_HJ', 'open_CO', 'open_BTN'];
 const firstSeat = (i) => OPEN.findIndex(k => actsOf(k, i)[0] === 'R');
 
@@ -40,19 +53,26 @@ function paintCell(el, key, i) {
   if (key === 'open_ALL') { const f = firstSeat(i); el.className = 'c ' + (f < 0 ? 'F' : 'p' + (f + 1)); return; }
   const a = actsOf(key, i);
   if (!a) { el.className = 'c out'; el.textContent = NAMES[i]; return; }
-  el.className = 'c ' + a[0];
-  el.innerHTML = NAMES[i] + [...a.slice(1)].map(x => `<i class="${x}"></i>`).join('');
+  el.className = 'c ' + a[0]; el.textContent = NAMES[i];
+  if (a.length > 1) tri(el, a.slice(1), FREQ[key][i]);
 }
-const mixOf = (key, a) => [...a.slice(1)].map(x => actName(key, x)).join('・');
+/* 混ざる行動を、頻度と同じ面積の三角で角に出す。1つ目は右下、2つ目は左上 */
+function tri(el, acts, f) {
+  el.classList.add('mix');
+  [...acts].forEach((x, n) => { el.style.setProperty(n ? '--mix2' : '--mix1', `var(--${x})`); el.style.setProperty(n ? '--leg2' : '--leg1', Math.sqrt(f[x] / 50) * 50 + '%'); });
+  if (acts.length < 2) { el.style.removeProperty('--mix2'); el.style.removeProperty('--leg2'); }
+}
+/* 'オープン 60%・フォールド 40%' */
+const mixText = (key, i, a = actsOf(key, i)) => [...a].map(x => `${actName(key, x)} ${FREQ[key][i][x]}%`).join('・');
 /* その手の答え。[大きく出す答え, 補足] */
 function answerOf(key, i) {
   if (key === 'open_ALL') { const f = firstSeat(i); return f < 0 ? ['フォールド', '全ポジション'] : f === 0 ? ['オープン', '全ポジション'] : [`${SEATS[f]}からオープン`, f === 3 ? 'SBもほぼ同じ' : `${SEATS[f - 1]}まではフォールド`]; }
   const a = actsOf(key, i);
   if (!a) return ['レンジ外', 'ここまでのアクションで持っていないハンド'];
-  return [actName(key, a[0]), a.length > 1 ? `${mixOf(key, a)}とミックス` : 'ほぼピュア'];
+  return a.length > 1 ? [mixText(key, i, a[0]), mixText(key, i, a.slice(1))] : [actName(key, a), 'ほぼピュア'];
 }
 const tipsHTML = key => { const t = [...SITS[key].tips, ...(SITS[key].overlay ? groupOf(key).tips.slice(0, 1) : [])]; return `<ul class="tips">${t.map(x => `<li>${x}</li>`).join('')}</ul>`; };
-const chip = (cls, t, corner = '') => `<span><i class="k ${cls}">${corner && `<i class="${corner}"></i>`}</i>${t}</span>`;
+const chip = (cls, t, corner = '') => `<span><i class="k ${cls}${corner && ' mix'}"${corner && ` style="--mix1:var(--${corner})"`}></i>${t}</span>`;
 function arrows(grid, onPress) {
   grid.addEventListener('keydown', e => {
     const i = +e.target.dataset.i, m = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 13, ArrowUp: -13 }[e.key];
@@ -134,8 +154,8 @@ function viewLearn() {
   const upto = (steps, n) => { const t = {}; steps.slice(0, n + 1).forEach(s => (s.add || []).forEach(([c, list]) => list.forEach(i => { t[i] = c; }))); return t; };
   const text = ({ L, s, steps, n }) => {
     if (s.real) {
-      const { held, diff } = lessonDiff(L, key), d = diff.length;
-      return `<p>${L.full ? (d ? `この型で${held}ハンド中${held - d}が正解。例外は★の${d}ハンド。` : `この型で${held}ハンド全部が正解。`) : d ? `例外は★の${d}ハンド。` : '例外なし。'}${s.p || ''}</p>`;
+      const { held, diff, near } = lessonDiff(L, key), d = diff.length;
+      return `<p>${L.full ? `この型で${held}ハンド中${held - d - near}が正解${near ? `、${near}が惜しい` : ''}。${d ? `例外は★の${d}ハンド。` : ''}` : d ? `例外は★の${d}ハンド。` : '例外なし。'}${s.p || ''}</p>`;
     }
     const used = new Set(Object.values(upto(steps, n)));
     const mix = [...used].filter(c => /^[RCF]{2}$/.test(c));
@@ -152,7 +172,8 @@ function viewLearn() {
       if (s.real || !actsOf(key, i)) { paintCell(el, key, i); if (diff?.has(i)) el.classList.add('any'); return; }
       const c = now[i], fresh = c && c !== old[i], base = !c ? 'F' : c === 'p2' ? c : c[0];
       el.className = `c ${base}${fresh ? ' pop' : c && !ring.has(i) ? ' old' : ''}${ring.has(i) ? ' sel' : ''}`;
-      el.innerHTML = NAMES[i] + (c && c !== 'p2' && c[1] ? `<i class="${c[1]}"></i>` : '');
+      el.textContent = NAMES[i];
+      if (c && c !== 'p2' && c[1]) tri(el, c[1], { [c[1]]: 25 });
       if (fresh) el.style.setProperty('--k', k++);
     });
     $('.lines', main).classList.toggle('dim', !!s.real);
@@ -171,11 +192,13 @@ function viewLearn() {
 }
 
 /* ---------- なぞり ---------- */
-/* must=塗らないとまちがい / any=どちらでも正解 / no=塗るとまちがい / out=対象外 */
+/* must=塗らないとまちがい / lean=塗らないと惜しい / any=どちらでも正解 / light=塗ると惜しい / no=塗るとまちがい / out=対象外 */
 function judge(key, step, i) {
-  const a = actsOf(key, i); if (!a) return 'out';
-  if (step === 1) return a === 'F' ? 'no' : a.includes('F') ? 'any' : 'must';
-  return a[0] === 'R' ? 'must' : a.includes('R') ? 'any' : 'no';
+  const a = actsOf(key, i), f = FREQ[key][i]; if (!a) return 'out';
+  /* 2つ目では、1つ目で降りてよい手は塗っても塗らなくても正解 */
+  if (step === 2 && a[0] === 'F') return f.R ? 'any' : 'no';
+  const [x, y] = step === 1 ? [f.R + f.C, f.F] : [f.R, f.C];
+  return !y ? 'must' : !x ? 'no' : Math.abs(x - y) <= CLOSE ? 'any' : x > y ? 'lean' : 'light';
 }
 /* 終わった局面を開き直したら、まっさらから始める */
 function freshTrace() { const st = S.trace[S.key]; if (st && st.done[hasCall(S.key) ? 2 : 1]) delete S.trace[S.key]; }
@@ -188,23 +211,29 @@ function viewTrace() {
   let brush = null, last = -1, from = null, pid = null, tips = false;
   const paint = () => st.paint[st.step];
   const color = () => two && st.step === 1 ? 'C' : 'R';
-  const wrong = () => { let miss = 0, extra = 0; cells.forEach((_, i) => { const j = judge(key, st.step, i), h = paint().has(i); if (j === 'must' && !h) miss++; if (j === 'no' && h) extra++; }); return { miss, extra }; };
+  const markOf = (j, h) => j === 'any' ? 'any' : h ? { no: 'extra', light: 'near' }[j] : { must: 'miss', lean: 'near' }[j];
+  const wrong = () => { const w = { miss: 0, extra: 0, near: 0 }; cells.forEach((_, i) => { const m = markOf(judge(key, st.step, i), paint().has(i)); if (m in w) w[m]++; }); return { ...w, n: w.miss + w.extra }; };
 
   function cell(i) {
     const el = cells[i], j = judge(key, st.step, i), h = paint().has(i), locked = st.step === 2 && judge(key, 1, i) === 'no';
-    let cls = h ? color() : st.step === 2 && !locked && j !== 'out' ? 'C' : 'F';
+    const base = st.step === 2 && !locked && j !== 'out' ? 'C' : 'F', m = st.done[st.step] && markOf(j, h);
+    let cls = h ? color() : base, mix = '';
     if (j === 'out') cls = 'out';
-    else if (st.done[st.step]) { if (j === 'any') cls += ' any'; else if (j === 'must' && !h) cls = 'miss'; else if (j === 'no' && h) cls = 'extra'; }
+    else if (m === 'miss' || m === 'extra') cls = m;
+    /* 答え合わせのあと、混ざる手は実際の頻度で見せる */
+    else if (st.done[st.step] && (j === 'lean' || j === 'light')) { [cls, mix] = j === 'lean' ? [color(), base] : [base, color()]; if (m) cls += ' near'; }
+    else if (m) cls += ' any';
     if (locked) cls += ' lock';
     el.className = 'c ' + cls; el.setAttribute('aria-pressed', h);
+    if (mix) { const f = FREQ[key][i], [x, y] = st.step === 1 ? [f.R + f.C, f.F] : [f.R, f.C]; tri(el, mix, { [mix]: Math.min(x, y) / (x + y) * 100 }); }
   }
   function chrome(note) {
-    const d = st.done[st.step], w = wrong(), n = w.miss + w.extra, more = two && st.step === 1;
-    line.innerHTML = (d ? (n ? `<b class="bad">ミス ${n}</b><small>忘れ${w.miss}・塗りすぎ${w.extra}</small>` : '<b class="ok">全部正解！</b>')
+    const d = st.done[st.step], w = wrong(), n = w.n, more = two && st.step === 1;
+    line.innerHTML = (d ? (n ? `<b class="bad">ミス ${n}</b><small>忘れ${w.miss}・塗りすぎ${w.extra}${w.near ? `・惜しい${w.near}` : ''}</small>` : w.near ? `<b class="bad">惜しい ${w.near}</b><small>ミスなし</small>` : '<b class="ok">全部正解！</b>')
       : (two ? `<span class="step">${st.step}/2</span>` : '') + (more ? '<em class="ec">継続レンジ</em>を塗る' : `<em class="er">${raiseName(key)}レンジ</em>を塗る`))
       + `<button class="hint" data-a="tips" aria-expanded="${tips}">コツ</button>`;
     info.innerHTML = tips ? tipsHTML(key) : note ? `<p class="bad">${note}</p>`
-      : d && n ? `<div class="legend">${chip('miss', '塗り忘れ') + chip('extra', '塗りすぎ') + chip(color() + ' any', 'どちらでも正解')}</div>` : d ? '<p></p>' : '<p>もう一度なぞると消える</p>';
+      : d && (n || w.near) ? `<div class="legend">${(n ? chip('miss', '塗り忘れ') + chip('extra', '塗りすぎ') : '') + (w.near ? chip('F near', '惜しい') : '') + chip(color() + ' any', 'どちらでも正解')}</div>` : d ? '<p></p>' : '<p>もう一度なぞると消える</p>';
     foot.innerHTML = BACK + (d ? (st.step === 2 ? btn('reset', '<small>やり直す</small>継続から', 'redo') + btn('redo2', `<small>やり直す</small>${raiseName(key)}だけ`, 'redo') : btn('reset', 'やり直す')) + (more ? btn('go2', `次へ：${raiseName(key)}`, 'main') : btn('nextkey', '次の局面', 'main'))
       : btn('undo', '1つ戻す') + btn('clear', '消す') + btn('check', '答え合わせ', 'main'));
   }
@@ -217,7 +246,7 @@ function viewTrace() {
     if (brush === s.has(i)) return;
     brush ? s.add(i) : s.delete(i); cell(i);
     cells[i].classList.add('pop');
-    if (st.done[st.step]) { chrome(); const w = wrong(); if (!(w.miss + w.extra)) perfect(); }
+    if (st.done[st.step]) { chrome(); const w = wrong(); if (!(w.n + w.near)) perfect(); }
   }
   const end = () => { brush = null; last = -1; from = null; };
   const at = e => { const c = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('.c'); return c && c.parentNode === grid ? +c.dataset.i : -1; };
@@ -250,8 +279,8 @@ function viewTrace() {
   acts = {
     check() {
       if (!paint().size) { chrome('まだ塗っていない'); return; }
-      grid.classList.remove('deal'); st.done[st.step] = true; all(); const w = wrong(), n = w.miss + w.extra;
-      n ? FX.splash('ng', `ミス${n}`) : perfect();
+      grid.classList.remove('deal'); st.done[st.step] = true; all(); const w = wrong();
+      w.n ? FX.splash('ng', `ミス${w.n}`) : w.near ? FX.splash('near', `惜しい${w.near}`) : perfect();
     },
     undo() { grid.classList.remove('deal'); const p = st.undo.pop(); if (p) st.paint[st.step] = p; all(); },
     clear() { grid.classList.remove('deal'); if (paint().size) st.undo.push(new Set(paint())); paint().clear(); all(); },
@@ -275,15 +304,16 @@ function near(i) {
 /* 当たり前の手は出さない：答えが変わる境目にある手だけ。どれを選んでも正解になる手も外す */
 function askable(key) {
   const n = hasCall(key) ? 3 : 2;
-  return NAMES.map((_, i) => i).filter(i => { const a = actsOf(key, i); return a && a.length < n && near(i).some(j => { const b = actsOf(key, j); return b && b[0] !== a[0]; }); });
+  return NAMES.map((_, i) => i).filter(i => { const a = actsOf(key, i); return a && [...a].filter(x => grade(key, i, x) === 'ok').length < n && near(i).some(j => { const b = actsOf(key, j); return b && b[0] !== a[0]; }); });
 }
 const ASK = Object.fromEntries(KEYS.map(k => [k, askable(k)]));
 
 function qHand(keys) {
   const key = pickOne(keys), pool = ASK[key], want = pickOne([...new Set(pool.map(i => actsOf(key, i)[0]))]);
   const i = pickOne(pool.filter(x => actsOf(key, x)[0] === want)), a = actsOf(key, i), o = hasCall(key) ? ['R', 'C', 'F'] : ['R', 'F'];
-  return { id: key + i, key, hand: i, q: 'アクションは？', o: o.map(x => actName(key, x)), cls: o, ok: o.map((x, n) => a.includes(x) ? n : -1).filter(n => n >= 0), best: o.indexOf(a[0]),
-    label: `${SITS[key].title}、${NAMES[i]}`, ans: `${NAMES[i]}は${actName(key, a[0])}${a.length > 1 ? `。${mixOf(key, a)}とミックス` : ''}`, tip: pickOne(SITS[key].tips) };
+  const at = g => o.map((x, n) => grade(key, i, x) === g ? n : -1).filter(n => n >= 0);
+  return { id: key + i, key, hand: i, q: 'アクションは？', o: o.map(x => actName(key, x)), cls: o, ok: at('ok'), near: at('near'), best: o.indexOf(a[0]),
+    label: `${SITS[key].title}、${NAMES[i]}`, ans: `${NAMES[i]}は${a.length > 1 ? mixText(key, i) : actName(key, a)}`, tip: pickOne(SITS[key].tips) };
 }
 /* 「Kxsはどこまでオープン？」 上から見て、はっきり切れる所だけを問題にする */
 const EDGES = [];
@@ -344,7 +374,7 @@ function openRange() {
     v => { S.quiz.range = v; begin(makeSet(v), v); });
 }
 function viewQuiz() { S.quiz.view === 'end' ? quizEnd() : quizPlay(); }
-const quizHead = () => { const Q = S.quiz; return `<div class="head">${BACK}<div class="prog"><p><b>${Math.min(Q.n + 1, Q.set.length)}</b>/${Q.set.length}</p><div class="dots" aria-hidden="true">${Q.set.map((_, i) => `<i class="${i < Q.log.length ? (Q.log[i] ? 'ok' : 'ng') : i === Q.n ? 'now' : ''}"></i>`).join('')}</div></div><button class="btn rng" data-a="range" aria-haspopup="dialog" aria-label="出題範囲を変える。今は${rangeName(Q.cur)}"><span>${rangeName(Q.cur).replace(/^(SB|BB) (?=[コス])/, '$1<br>')}</span><i></i></button></div>`; };
+const quizHead = () => { const Q = S.quiz; return `<div class="head">${BACK}<div class="prog"><p><b>${Math.min(Q.n + 1, Q.set.length)}</b>/${Q.set.length}</p><div class="dots" aria-hidden="true">${Q.set.map((_, i) => `<i class="${i < Q.log.length ? Q.log[i] : i === Q.n ? 'now' : ''}"></i>`).join('')}</div></div><button class="btn rng" data-a="range" aria-haspopup="dialog" aria-label="出題範囲を変える。今は${rangeName(Q.cur)}"><span>${rangeName(Q.cur).replace(/^(SB|BB) (?=[コス])/, '$1<br>')}</span><i></i></button></div>`; };
 function cardsHTML(i) {
   const n = NAMES[i], suited = n[2] === 's', su = shuffle(['♠', '♥', '♣', '♦']), a = su[0], b = suited ? a : su[1];
   const one = (r, s) => `<div class="card ${'♥♦'.includes(s) ? 'red' : ''}">${r}<span>${s}&#xFE0E;</span></div>`;
@@ -360,30 +390,30 @@ function quizPlay() {
 }
 function answer(n) {
   const Q = S.quiz, q = Q.set[Q.n]; if (Q.log.length > Q.n) return;
-  const ok = q.ok.includes(n), last = Q.n + 1 === Q.set.length, t0 = performance.now(); Q.log.push(ok);
+  const res = q.ok.includes(n) ? 'ok' : q.near?.includes(n) ? 'near' : 'ng', ok = res === 'ok', last = Q.n + 1 === Q.set.length, t0 = performance.now(); Q.log.push(res);
   /* 迷いなく正解なら読むことがないので、自動で次へ。まちがいと、混ざる手のときは止まる */
-  const quick = ok && q.ok.length === 1;
-  $$('.dots i', main)[Q.n].className = ok ? 'ok' : 'ng';
+  const quick = ok && q.ok.length === 1 && !q.near?.length;
+  $$('.dots i', main)[Q.n].className = res;
   const p = $('.panel', main), body = $('.qbody', main);
   p.classList.remove('enter', 'ask-p'); p.classList.add('told');
-  body.outerHTML = `<div class="info" aria-live="polite"><p class="res ${ok ? '' : 'ng'}">${ok ? '正解！' : 'ちがう！'}</p><p>${q.ans}。${ok ? '' : `<small>（選んだのは「${q.o[n]}」）</small>`}</p>${q.tip ? `<p class="t">${q.tip}</p>` : ''}</div>${q.key ? `<div class="gridbox">${gridHTML('focus')}</div>` : `<div class="sizes">${sizesHTML()}</div>`}`;
+  body.outerHTML = `<div class="info" aria-live="polite"><p class="res ${res}">${{ ok: '正解！', near: '惜しい！', ng: 'ちがう！' }[res]}</p><p>${q.ans}。${ok ? '' : `<small>（選んだのは「${q.o[n]}」）</small>`}</p>${q.tip ? `<p class="t">${q.tip}</p>` : ''}</div>${q.key ? `<div class="gridbox">${gridHTML('focus')}</div>` : `<div class="sizes">${sizesHTML()}</div>`}`;
   if (q.key) { const cells = $$('.c', main); cells.forEach((el, i) => { paintCell(el, q.key, i); if (i === q.hand) el.classList.add('sel'); }); still(cells); }
   $('.opts', main).outerHTML = bar(btn('q-next', last ? '結果を見る' : '次へ', 'main' + (quick ? ' auto' : '')));
-  FX.splash(ok ? 'ok' : 'ng', ok ? '正解!' : 'ちがう!');
+  FX.splash(res, { ok: '正解!', near: '惜しい!', ng: 'ちがう!' }[res]);
   const next = () => { clearTimeout(auto); if (last) { Q.view = 'end'; FX.wipe(render); } else { Q.n++; render(); } };
   /* 答えの連打で、説明を飛ばしてしまわないようにする */
   acts = { 'q-next': () => { if (performance.now() - t0 > 350) next(); } };
   if (quick) {
-    auto = setTimeout(next, 1500);
+    auto = setTimeout(next, 3000);
     p.onclick = () => { clearTimeout(auto); $('.auto', main)?.classList.remove('auto'); };
   }
   if (byKey) $('.main', main).focus({ preventScroll: true });
 }
 function quizEnd() {
-  const Q = S.quiz, good = Q.log.filter(Boolean).length, miss = Q.set.filter((_, i) => !Q.log[i]);
-  main.innerHTML = quizHead() + `<section class="panel end enter"><p class="score" role="img" aria-label="${Q.set.length}問中${good}問正解">${FX.cut(String(good))}<small>/${Q.set.length}問 正解</small></p>
+  const Q = S.quiz, count = r => Q.log.filter(x => x === r).length, good = count('ok'), near = count('near'), miss = Q.set.filter((_, i) => Q.log[i] !== 'ok');
+  main.innerHTML = quizHead() + `<section class="panel end enter"><p class="score" role="img" aria-label="${Q.set.length}問中${good}問正解${near ? `、惜しい${near}問` : ''}">${FX.cut(String(good))}<small>/${Q.set.length}問 正解${near ? `・惜しい${near}` : ''}</small></p>
   ${miss.length ? `<ul class="list">${miss.map((q, i) => `<li><${q.key ? `button data-m="${i}"` : 'div'}><span>${q.label}</span><b>${q.ans}</b></${q.key ? 'button' : 'div'}></li>`).join('')}</ul>` : '<p class="none">ノーミス</p>'}</section>`
-    + bar(miss.length ? btn('new', '新しい10問') + btn('again', `まちがえた${miss.length}問`, 'main') : btn('new', '新しい10問', 'main'));
+    + bar(miss.length ? btn('new', '新しい10問') + btn('again', near ? `正解以外の${miss.length}問` : `まちがえた${miss.length}問`, 'main') : btn('new', '新しい10問', 'main'));
   acts = { new: () => begin(makeSet(Q.cur), Q.cur), again: () => begin(shuffle([...miss]), Q.cur) };
   /* まちがえた手を押すと、その手を選んだ状態で早見表を開く */
   $('.list', main)?.addEventListener('click', e => { const b = e.target.closest('[data-m]'); if (b) { const q = miss[+b.dataset.m]; S.key = q.key; go('table', false, q.hand); } });
