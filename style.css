@@ -14,6 +14,8 @@
 }
 /* ホーム画面から開いたとき。iOSは100dvhがステータスバーのぶん短くなるので100vhを使う */
 @media (display-mode:standalone){:root{--vh:100vh}}
+/* 新しめのiOSは、ホーム画面のアプリだけステータスバーの下40ptほどまでぼかす。CSSでは消せないので、上の枠をその下まで下げる */
+@supports (-webkit-touch-callout:none){@media (display-mode:standalone) and (orientation:portrait){:root{--t:calc(env(safe-area-inset-top) + 36px)}}}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html,body{height:var(--vh);overflow:hidden;overscroll-behavior:none}
