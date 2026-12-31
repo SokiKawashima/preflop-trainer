@@ -204,7 +204,7 @@ function viewTrace() {
       + `<button class="hint" data-a="tips" aria-expanded="${tips}">コツ</button>`;
     info.innerHTML = tips ? tipsHTML(key) : note ? `<p class="bad">${note}</p>`
       : d && n ? `<div class="legend">${chip('miss', '塗り忘れ') + chip('extra', '塗りすぎ') + chip(color() + ' any', 'どちらでも正解')}</div>` : d ? '<p></p>' : '<p>もう一度なぞると消える</p>';
-    foot.innerHTML = BACK + (d ? btn('reset', 'やり直す') + (more ? btn('go2', `次へ：${raiseName(key)}`, 'main') : btn('nextkey', '次の局面', 'main'))
+    foot.innerHTML = BACK + (d ? (st.step === 2 ? btn('reset', '<small>やり直す</small>継続から', 'redo') + btn('redo2', `<small>やり直す</small>${raiseName(key)}だけ`, 'redo') : btn('reset', 'やり直す')) + (more ? btn('go2', `次へ：${raiseName(key)}`, 'main') : btn('nextkey', '次の局面', 'main'))
       : btn('undo', '1つ戻す') + btn('clear', '消す') + btn('check', '答え合わせ', 'main'));
   }
   const all = () => { cells.forEach((_, i) => cell(i)); chrome(); };
@@ -255,6 +255,7 @@ function viewTrace() {
     undo() { grid.classList.remove('deal'); const p = st.undo.pop(); if (p) st.paint[st.step] = p; all(); },
     clear() { grid.classList.remove('deal'); if (paint().size) st.undo.push(new Set(paint())); paint().clear(); all(); },
     reset() { delete S.trace[key]; render(); },
+    redo2() { st.paint[2] = new Set(); st.done[2] = false; st.undo = []; grid.classList.add('deal'); all(); },
     go2() { clearTimeout(auto); if (st.step === 2) return; st.step = 2; st.undo = []; grid.classList.add('deal'); all(); },
     tips() { tips = !tips; chrome(); }
   };

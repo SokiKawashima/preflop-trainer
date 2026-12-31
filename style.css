@@ -57,6 +57,7 @@ main{height:var(--vh);width:var(--w);margin:0 auto;display:grid;grid-template:au
 .btn:active{transform:skewX(-11deg) translate(3px,3px);box-shadow:none}
 .btn[disabled]{color:#8b8b8b;cursor:default;transform:skewX(-11deg)}
 .btn.back{flex:0 0 58px;padding:0 4px 0 0}
+.btn.redo{flex:1 1 auto;font-size:14px}.btn.redo small{display:block;font-size:11px;font-weight:700}.btn.redo~.main{flex:1.35 1 auto}
 .btn.back i{display:inline-block;width:8px;height:14px;margin-right:6px;vertical-align:-1.5px;background:currentColor;clip-path:polygon(100% 0,100% 28%,45% 50%,100% 72%,100% 100%,0 50%)}
 @media (hover:hover){.btn:not([disabled]):hover{transform:skewX(-11deg) translate(-2px,-2px);box-shadow:6px 6px 0 var(--black)}.btn:not(.main,[disabled]):hover{box-shadow:5px 5px 0 var(--white)}}
 
@@ -228,7 +229,7 @@ main[data-mode=trace] .info .legend{margin:2px 0 0}main[data-mode=trace] .info .
   .panel.sizes{padding:15px 18px 12px}.sizes tr{line-height:1.3}.sizes caption{padding:0 0 1px}.score{font-size:56px}
   .ans>b{font-size:36px}.ans strong{font-size:18px}
 }
-@media (max-width:350px){.mrow button{font-size:10.5px}.btn.rng{font-size:11.5px;padding-left:9px}.rng i{width:32px}.legend{gap:3px 9px;font-size:11.5px}.k{width:15px}.btn{font-size:14px}.btn.back{flex-basis:50px}.bar{gap:7px}.picker b{font-size:17px}}
+@media (max-width:350px){.mrow button{font-size:10.5px}.btn.rng{font-size:11.5px;padding-left:9px}.rng i{width:32px}.legend{gap:3px 9px;font-size:11.5px}.k{width:15px}.btn{font-size:14px}.btn.redo{font-size:11.5px;padding:4px 3px}.btn.back{flex-basis:50px}.bar{gap:7px}.picker b{font-size:17px}}
 
 /* ---------- 横に広い画面：左に表、右に説明とボタン ---------- */
 .side{display:none}
