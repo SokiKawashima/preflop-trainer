@@ -1,6 +1,6 @@
 /* 「覚え方」の中身。考え方は Amu さんの記事に沿い、文章は自分の言葉で書いたもの。
    1ステップ = { h: 見出し, p: 説明, add: [[色, 手の一覧]], ring: 枠で囲む手, line: 表の上に引く線 }
-   色：R=レイズ / C=コール / CR=コールにレイズを混ぜる / CF=コールするか降りる / p2=混ぜてもよいレイズ
+   色：R=レイズ / C=コール / F=フォールド。2文字は「メイン＋混ぜる行動」（CR=コールがメインでレイズも混ぜる） / p2=混ぜてもよいレイズ
    線の座標は、表の左上を 0,0、1マスを 1 とする */
 
 /* 'AXs'（Aのスーテッド全部） '88+' 'ATs+' 'K6s-K2s' '66-22' 'T9s-54s' を手の番号の一覧にする */
@@ -66,6 +66,16 @@ const V4 = {
   v4_BB_HJ: { top: 'QQ+ AKs AKo', call: 'AQs AJs ATs JTs', soft: 'T9s-54s', say: '4betはサイズが小さくオッズが良い。強いスーテッドはコール。スーコネも低頻度でコール。' }
 };
 
+/* BTNは3局面とも同じ形。相手で変わる所だけを持つ */
+const BTN = {
+  vo_BTN_UTG: { h: 'vs UTGは、コール寄り', say: '線のハンドは、コールがメイン。QQ・AKo・AQsもコールをミックス。55以下とスーコネも低頻度でコール。AJo・KJoはほぼフォールド。',
+    add: [['CR', 'KQs AQo'], ['RC', 'QQ AKo AQs'], ['CF', 'T9s 54s'], ['FC', '55-22 98s-65s'], ['FR', 'AJo KJo']] },
+  vo_BTN_HJ: { h: 'vs HJは、3betが増える', say: 'UTGのときより3betが増えて、コールが減る。AJoも3bet。スーコネと55以下は、ほとんどフォールド。',
+    add: [['CR', 'KQs'], ['RC', 'KJs QTs AJo'], ['FR', '55-22 KJo']] },
+  vo_BTN_CO: { h: 'vs COは、3betがメイン', say: 'Kのスーテッド、QTs、JJ・TT、AJo・KJoも3betがメイン。コールがメインなのは、AJs・ATs・QJs・JTsとミドルポケット。44以下はフォールド。',
+    add: [['RC', 'KQs KJs KTs K9s QTs TT'], ['R', 'JJ AJo KJo'], ['FC', '55'], ['F', '44-22']] }
+};
+
 const seatOf = key => key.split('_')[1];
 const LESSONS = [
   { id: 'open', nav: 'オープン', title: 'オープンは、線を2本引く', g: 'open', full: true, keys: ['open_UTG', 'open_HJ', 'open_CO', 'open_BTN', 'open_SB'],
@@ -83,24 +93,26 @@ const LESSONS = [
         { real: true }
       ];
     } },
-  { id: 'cc', nav: 'BTNのコール', title: 'コールは、縦に落ちて斜め', g: 'vo', keys: ['vo_BTN_UTG', 'vo_BTN_HJ', 'vo_BTN_CO'], use: 'C',
+  { id: 'btn', nav: 'BTN vs オープン', title: 'BTNは、ひな型に線をかぶせる', g: 'vo', full: true, keys: Object.keys(BTN),
     steps(key) {
-      const s = key.split('_')[2];
+      const v = BTN[key];
       return [
-        { h: 'AJsとATsから、真下へ', p: '3betできる強さだが、4betされると困るハンドをコールに回す。レンジを広げるためのコールではない。まずJxs・Txsの列を縦に落とす。', add: [['C', H('AJs ATs KJs KTs QJs QTs JTs')]], line: ['M3 0V4', 'M5 0V4'] },
-        { h: '途中から、斜めに下る', p: 'JJにぶつかったら、右下へ折れる。ポケットとスーコネが並ぶ。', add: [['C', H('JJ-22 T9s-54s')]], line: ['M3 4' + [4, 5, 6, 7, 8, 9, 10, 11, 12].map(k => `H${k}V${k + 1}`).join(''), 'M5 4' + [4, 5, 6, 7, 8, 9].map(r => `H${r + 2}V${r + 1}`).join('') + 'V11H12V12H13V13'] },
-        { h: 'オフスートは、コールしない', p: 'コールはAKo・AQoだけ。ほかは3bet or フォールド。', add: [['C', H('AKo AQo')]], ring: H('AKo AQo') },
-        { real: true, p: s === 'UTG' ? 'プレミアムとAxsは3betともミックス。' : s === 'HJ' ? 'vs UTGより3betが増えて、コールが減る。スーコネはほとんどフォールド。' : '3betがメイン。コールはAJs・ATs・QJs・JTsとミドルポケット。' }
+        { h: '土台は、3betのひな型', p: 'T以上2枚のスーテッド、Q以上2枚のオフスート、88+。BTNは、相手が誰でもこの形から始める。', add: [['R', H('ATs+ KTs+ QTs+ JTs AQo+ KQo 88+')]] },
+        { h: 'ミックスを足す', p: '残りのAxs、K9s、AJo・KJo、77以下。', add: [['RF', H('A9s-A2s K9s AJo KJo 77-22')]] },
+        { h: 'コールは、縦に落ちて斜め', p: 'AJs・ATsから真下へ、JJから右下へ。4betされると困るハンドをコールに回す。Axsもコールをミックス。オフスートのコールは、ほぼAQoだけ。',
+          add: [['CR', H('AJs ATs KJs KTs QJs QTs JTs JJ-66')], ['RC', H('A9s-A2s AQo')]],
+          line: ['M3 0V4', 'M5 0V4', 'M3 4' + [4, 5, 6, 7, 8].map(k => `H${k}V${k + 1}`).join('') + 'H9', 'M5 4V5' + [6, 7, 8, 9].map(k => `H${k}V${k}`).join('')] },
+        { h: v.h, p: v.say, add: v.add.map(([c, t]) => [c, H(t)]) },
+        { real: true, p: '相手が後ろほど、コールが3betに変わる。' }
       ];
     } },
-  { id: '3bet', nav: '3betのひな型', title: '3betは、ひな型を1つ持つ', g: 'vo', keys: ['vo_HJ_UTG', 'vo_BTN_HJ', 'vo_SB_BTN'], use: 'R',
+  { id: '3bet', nav: '3betのひな型', title: '3betは、ひな型を1つ持つ', g: 'vo', keys: ['vo_HJ_UTG', 'vo_SB_BTN'], use: 'R',
     steps(key) {
       return [
         { h: '必ず3betするハンド', p: 'スーテッドブロードウェイ、AQo+・KQo、88+。この3つがひな型。', add: [['R', H('ATs+ KTs+ QTs+ JTs AQo+ KQo 88+')]] },
         { h: 'ミックスするハンド', p: '残りのAxs、K9s〜T9s、AJo・ATo・KJo、77以下。相手次第で足す。', add: [['p2', H('A9s-A2s K9s Q9s J9s T9s AJo ATo KJo 77-22')]] },
         { h: 'スーコネは入れない', p: '87sや76sの3betは、100bbではほとんど使わない。', ring: H('98s-54s') },
-        { real: true, p: key === 'vo_HJ_UTG' ? 'vs UTGなので一番タイト。A5s・A4sは入り、A9s〜A6sは抜けやすい。99以下とAJoもフォールドが多い。'
-          : key === 'vo_BTN_HJ' ? 'BTNはコールレンジも持つ。ひな型に「縦に落ちて斜め」のコールをかぶせた形。' : 'vs BTNなので一番広い。Axsが増える。それでもローポケットは入らない。' }
+        { real: true, p: key === 'vo_HJ_UTG' ? 'vs UTGなので一番タイト。A5s・A4sは入り、A9s〜A6sは抜けやすい。99以下とAJoもフォールドが多い。' : 'vs BTNなので一番広い。Axsが増える。それでもローポケットは入らない。' }
       ];
     } },
   { id: 'bb', nav: 'BBディフェンス', title: 'BBは、上・下・間に分ける', g: 'bb', full: true, keys: ['bb_UTG', 'bb_HJ', 'bb_CO', 'bb_BTN'],

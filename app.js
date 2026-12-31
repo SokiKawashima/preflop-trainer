@@ -123,8 +123,7 @@ function viewTable() {
 }
 
 /* ---------- 覚え方：早見表と同じ表の上に、線と手を順に足していく ---------- */
-/* BTN vs HJ のように、3betとコールの2つの型がある局面は、続けて見せる */
-const planOf = key => LESSONS.filter(l => l.keys.includes(key)).reverse().flatMap(L => { const steps = L.steps(key); return steps.map((s, n) => ({ L, steps, n, s })); });
+const planOf = key => { const L = lessonOf(key), steps = L ? L.steps(key) : []; return steps.map((s, n) => ({ L, steps, n, s })); };
 function viewLearn() {
   if (!planOf(S.key).length) S.key = 'open_UTG';
   const key = S.key, plan = planOf(key), end = plan.length - 1, raise = raiseName(key);
@@ -139,7 +138,9 @@ function viewLearn() {
       return `<p>${L.full ? (d ? `この型で${held}ハンド中${held - d}が正解。例外は★の${d}ハンド。` : `この型で${held}ハンド全部が正解。`) : d ? `例外は★の${d}ハンド。` : '例外なし。'}${s.p || ''}</p>`;
     }
     const used = new Set(Object.values(upto(steps, n)));
-    const k = (used.has('p2') ? chip('p2', `${raise}（ミックス）`) : '') + (used.has('CR') ? chip('C', `コール＋${raise}`, 'R') : '') + (used.has('CF') ? chip('C', 'コール＋フォールド', 'F') : '');
+    const mix = [...used].filter(c => /^[RCF]{2}$/.test(c));
+    const k = mix.length > 1 ? chip('R', raise) + chip('C', 'コール') + chip('F', 'フォールド') + chip('F', 'ミックス', 'R')
+      : (used.has('p2') ? chip('p2', `${raise}（ミックス）`) : '') + (used.has('CR') ? chip('C', `コール＋${raise}`, 'R') : '') + (used.has('CF') ? chip('C', 'コール＋フォールド', 'F') : '') + (used.has('RF') ? chip('R', `${raise}＋フォールド`, 'F') : '');
     return `<p>${s.p}</p>${k ? `<div class="legend">${k}</div>` : ''}`;
   };
   /* 説明の長さが変わっても表の大きさが動かないよう、一番長い説明の高さを先に取っておく */
